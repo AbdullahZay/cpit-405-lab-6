@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Like / Dislike</title>
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background-color: #f4f4f4;
+      color: #222;
+      margin: 0;
+      padding: 30px 16px;
+    }
+
+    .card {
+      max-width: 500px;
+      margin: 0 auto;
+      padding: 24px;
+      background-color: #fff;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    h1 {
+      text-align: center;
+      margin-top: 0;
+    }
+
+    .vote-buttons {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      margin-bottom: 20px;
+    }
+
+    .vote-buttons button {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 18px;
+      font-size: 16px;
+      border: 2px solid #ccc;
+      border-radius: 6px;
+      background-color: #fff;
+      cursor: pointer;
+      transition: background-color 0.2s, border-color 0.2s;
+    }
+
+    .vote-buttons button:hover:not(:disabled) {
+      background-color: #f0f0f0;
+    }
+
+    .vote-buttons button:disabled {
+      cursor: not-allowed;
+      opacity: 0.6;
+    }
+
+    #like-btn.active {
+      border-color: #16a34a;
+      background-color: #dcfce7;
+      opacity: 1;
+    }
+
+    #dislike-btn.active {
+      border-color: #dc2626;
+      background-color: #fee2e2;
+      opacity: 1;
+    }
+
+    .pop {
+      animation: pop 0.3s ease;
+    }
+
+    @keyframes pop {
+      0%   { transform: scale(1); }
+      50%  { transform: scale(1.2); }
+      100% { transform: scale(1); }
+    }
+
+    .comment-form {
+      display: flex;
+      gap: 8px;
+    }
+
+    .comment-form input {
+      flex: 1;
+      padding: 8px;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+
+    .comment-form button,
+    #reset-btn {
+      padding: 8px 14px;
+      font-size: 14px;
+      border: none;
+      border-radius: 4px;
+      color: #fff;
+      background-color: #111;
+      cursor: pointer;
+    }
+
+    .comment-form button:disabled,
+    .comment-form input:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    #reset-btn {
+      display: block;
+      margin: 20px auto 0;
+      background-color: #dc2626;
+    }
+
+    #message {
+      min-height: 20px;
+      margin: 12px 0;
+      text-align: center;
+      font-size: 14px;
+      color: #555;
+    }
+
+    #comments {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    #comments li {
+      padding: 10px;
+      margin-bottom: 8px;
+      background-color: #f9f9f9;
+      border-left: 4px solid #ccc;
+      border-radius: 4px;
+      word-wrap: break-word;
+    }
+
+    #comments li.like {
+      border-left-color: #16a34a;
+    }
+
+    #comments li.dislike {
+      border-left-color: #dc2626;
+    }
+
+    @media (max-width: 480px) {
+      .vote-buttons {
+        flex-direction: column;
+        align-items: stretch;
+      }
+
+      .vote-buttons button {
+        justify-content: center;
+      }
+
+      .comment-form {
+        flex-direction: column;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="card">
+    <h1>Did you like this page?</h1>
+
+    <div class="vote-buttons">
+      <button id="like-btn">&#128077; Like <span id="like-count">0</span></button>
+      <button id="dislike-btn">&#128078; Dislike <span id="dislike-count">0</span></button>
+    </div>
+
+    <div class="comment-form">
+      <input type="text" id="comment-input" placeholder="Leave a comment..." maxlength="200">
+      <button id="comment-btn">Submit</button>
+    </div>
+
+    <p id="message"></p>
+
+    <ul id="comments"></ul>
+
+    <button id="reset-btn">Reset</button>
+  </div>
+
+  <script>
+    const likeBtn      = document.getElementById("like-btn");
+    const dislikeBtn   = document.getElementById("dislike-btn");
+    const likeCount    = document.getElementById("like-count");
+    const dislikeCount = document.getElementById("dislike-count");
+    const commentInput = document.getElementById("comment-input");
+    const commentBtn   = document.getElementById("comment-btn");
+    const commentList  = document.getElementById("comments");
+    const resetBtn     = document.getElementById("reset-btn");
+    const message      = document.getElementById("message");
+
+    let likes = 0;
+    let dislikes = 0;
+    let vote = null;
+    let comments = [];
+
+    function setCookie(name, value, days = 365) {
+      const date = new Date();
+      date.setTime(date.getTime() + days * 24 * 60 * 60 * 1000);
+      document.cookie = name + "=" + encodeURIComponent(value) +
+        "; expires=" + date.toUTCString() + "; path=/; SameSite=Lax";
+    }
+
+    function getCookie(name) {
+      const prefix = name + "=";
+      const found = document.cookie.split("; ").find(item => item.startsWith(prefix));
+      return found ? decodeURIComponent(found.substring(prefix.length)) : null;
+    }
+
+    function deleteCookie(name) {
+      document.cookie = name + "=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
+    }
+
+    function loadState() {
+      likes = parseInt(getCookie("likes"), 10) || 0;
+      dislikes = parseInt(getCookie("dislikes"), 10) || 0;
+      vote = getCookie("vote");
+
+      try {
+        comments = JSON.parse(getCookie("comments")) || [];
+      } catch (error) {
+        comments = [];
+      }
+    }
+
+    function showMessage(text) {
+      message.textContent = text;
+    }
+
+    function animate(button) {
+      button.classList.add("pop");
+      button.addEventListener("animationend", () => button.classList.remove("pop"), { once: true });
+    }
+
+    function render() {
+      likeCount.textContent = likes;
+      dislikeCount.textContent = dislikes;
+
+      likeBtn.disabled = vote !== null;
+      dislikeBtn.disabled = vote !== null;
+      likeBtn.classList.toggle("active", vote === "like");
+      dislikeBtn.classList.toggle("active", vote === "dislike");
+
+      const hasCommented = comments.length > 0;
+      commentInput.disabled = hasCommented;
+      commentBtn.disabled = hasCommented;
+      commentInput.placeholder = hasCommented ? "You already commented" : "Leave a comment...";
+
+      commentList.innerHTML = "";
+      comments.forEach(item => {
+        const li = document.createElement("li");
+        if (item.vote) {
+          li.classList.add(item.vote);
+        }
+        li.textContent = (item.vote === "like" ? "\uD83D\uDC4D " : item.vote === "dislike" ? "\uD83D\uDC4E " : "") + item.text;
+        commentList.appendChild(li);
+      });
+    }
+
+    function handleVote(type, button) {
+      if (vote !== null) {
+        showMessage("You have already voted.");
+        return;
+      }
+
+      vote = type;
+      if (type === "like") {
+        likes++;
+      } else {
+        dislikes++;
+      }
+
+      setCookie("vote", vote);
+      setCookie("likes", likes);
+      setCookie("dislikes", dislikes);
+
+      animate(button);
+      showMessage("Thanks for your vote!");
+      render();
+    }
+
+    function handleComment() {
+      const text = commentInput.value.trim();
+
+      if (comments.length > 0) {
+        showMessage("You have already commented.");
+        return;
+      }
+
+      if (text === "") {
+        showMessage("Please write a comment first.");
+        return;
+      }
+
+      comments.push({ text: text, vote: vote });
+      setCookie("comments", JSON.stringify(comments));
+
+      commentInput.value = "";
+      showMessage("Your comment was added.");
+      render();
+    }
+
+    function handleReset() {
+      ["vote", "likes", "dislikes", "comments"].forEach(deleteCookie);
+
+      likes = 0;
+      dislikes = 0;
+      vote = null;
+      comments = [];
+
+      commentInput.value = "";
+      showMessage("Your vote and comment were cleared. You can vote again.");
+      render();
+    }
+
+    likeBtn.addEventListener("click", () => handleVote("like", likeBtn));
+    dislikeBtn.addEventListener("click", () => handleVote("dislike", dislikeBtn));
+    commentBtn.addEventListener("click", handleComment);
+    commentInput.addEventListener("keydown", event => {
+      if (event.key === "Enter") {
+        handleComment();
+      }
+    });
+    resetBtn.addEventListener("click", handleReset);
+
+    loadState();
+    render();
+  </script>
+
+</body>
+</html>
